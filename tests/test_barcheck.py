@@ -111,6 +111,60 @@ class BarcheckTests(unittest.TestCase):
         self.assertEqual(barcheck.read_bars(self.file, 1)[1]["error_counts"],
                          {"invalid_csv_or_encoding": 1})
 
+    def write_bars(self, path, *sessions):
+        path.write_text(
+            ",".join(barcheck.HEADER) + "\n"
+            + "".join(f"{session},XTEST,A,10,11,9,10.5,1\n" for session in sessions),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_matching_stale_files_are_rejected(self):
+        old = self.write_bars(self.file, "2026-01-05")
+        self.assertEqual(self.cli(old, "--reference", old).returncode, 0)
+        run = self.cli(old, "--reference", old, "--expected-session", "2026-01-06")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertIsNone(report["reconciliation"])
+        for key in ("candidate", "reference"):
+            self.assertEqual(report[key]["error_counts"], {"unexpected_session": 1})
+            self.assertEqual(report[key]["examples"][0]["expected"], "2026-01-06")
+            self.assertEqual(report[key]["examples"][0]["key"][-1], "2026-01-05")
+
+    def test_mixed_history_still_works_without_guard(self):
+        mixed = self.write_bars(self.file, "2026-01-05", "2026-01-06")
+        self.assertEqual(self.cli(mixed).returncode, 0)
+        run = self.cli(mixed, "--expected-session", "2026-01-06", "--max-examples", "0")
+        self.assertEqual(run.returncode, 1)
+        report = json.loads(run.stdout)["candidate"]
+        self.assertEqual(report["error_counts"], {"unexpected_session": 1})
+        self.assertEqual(report["examples"], [])
+        self.assertEqual(report["usable_unique_rows"], 1)
+
+    def test_clean_session_reconciles(self):
+        current = self.write_bars(self.file, "2028-02-29")
+        run = self.cli(current, "--reference", current, "--expected-session", "2028-02-29")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout)["reconciliation"]["counts"], {"matched": 1})
+
+    def test_wrong_reference_session_blocks_reconciliation(self):
+        current = self.write_bars(self.file, "2026-01-06")
+        old = self.write_bars(self.file.with_name("old.csv"), "2026-01-05")
+        run = self.cli(current, "--reference", old, "--expected-session", "2026-01-06")
+        self.assertEqual(run.returncode, 1)
+        report = json.loads(run.stdout)
+        self.assertFalse(report["candidate"]["error_counts"])
+        self.assertEqual(report["reference"]["error_counts"], {"unexpected_session": 1})
+        self.assertIsNone(report["reconciliation"])
+
+    def test_invalid_expected_session_is_usage_error(self):
+        for invalid in ("2026-02-29", "20260106", "2026-1-6"):
+            with self.subTest(invalid=invalid):
+                run = self.cli(self.file, "--expected-session", invalid)
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("expected a real date in YYYY-MM-DD format", run.stderr)
+                self.assertNotIn("Traceback", run.stderr)
+
     def test_bound_and_exit_status_for_operational_errors(self):
         self.file.write_text(",".join(barcheck.HEADER) + "\n2026-01-05,XTEST,A,10,10,10,10,1\n")
         with patch.object(barcheck, "LIMIT_ROWS", 0):

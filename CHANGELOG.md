@@ -1,5 +1,9 @@
 # Change log
 
+## Unreleased
+
+- Add an optional expected-session check to catch stale or mixed-date daily imports before reconciliation.
+
 ## 0.1.0
 
 - Validate daily OHLCV CSV structure, keys, price relationships, and volume.

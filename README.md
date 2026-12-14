@@ -12,6 +12,16 @@ Clone or download the repository, open the project folder, and use Python 3.10 o
 
 The first command passes. The second intentionally returns one exact match, one one-cent close mismatch, one missing row, and one extra row. All examples are synthetic.
 
+## Guard a daily import against stale files
+
+When you expect files for one specific completed session, pass that date explicitly:
+
+    python3 barcheck.py candidate.csv --reference reference.csv --expected-session 2026-01-06
+
+Without this check, two copies of yesterday's file can agree exactly and return success. With it, bars from any other date in either input are reported as `unexpected_session`; the exit code is 1 and comparison is skipped. An invalid expected date is a usage error (exit 2).
+
+Supply the session date from your own trustworthy source. Barcheck does not infer the latest trading session, validate holidays or coverage, or tell you if prices labeled with the right date are correct. Leave the option off when checking multi-session history.
+
 ## Input
 
 Supply a UTF-8 CSV (optional BOM) containing exactly these lowercase column names in any order:
@@ -25,7 +35,7 @@ Supply a UTF-8 CSV (optional BOM) containing exactly these lowercase column name
 - Add **--require-sorted** to check ascending dates *within* each venue and symbol. File row order does not affect reconciliation.
 - Inputs are capped at 64 MiB and 250,000 rows per file. Reports cap displayed examples with **--max-examples**, but retain complete error and reconciliation counts for in-limit files.
 
-Use the same currency, price basis, adjustment convention, volume units, and instrument scope for comparisons. Normalize vendor-specific columns first. The tool cannot identify stale data, exchange holidays, corporate actions, or which source is correct. It does not certify completeness; it reports keys present in only one of two supplied files. Reconciliation is skipped if either file has structural errors.
+Use the same currency, price basis, adjustment convention, volume units, and instrument scope for comparisons. Normalize vendor-specific columns first. The tool cannot infer data freshness, exchange holidays, corporate actions, or which source is correct. It does not certify completeness; it reports keys present in only one of two supplied files. Reconciliation is skipped if either file has structural errors.
 
 JSON is written to stdout. Exit **0** means valid with no differences if a reference was supplied, **1** means data errors or discrepancies, and **2** means a usage or file error.
 

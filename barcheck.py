@@ -20,7 +20,16 @@ LOTS = re.compile(r"[0-9]{1,18}", re.ASCII)
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 
 
-def read_bars(path, limit, ordered=False):
+def parse_session(value):
+    if DAY.fullmatch(value):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            pass
+    raise argparse.ArgumentTypeError("expected a real date in YYYY-MM-DD format")
+
+
+def read_bars(path, limit, ordered=False, *, expected_session=None):
     data, seen, latest = {}, set(), {}
     counts, examples = Counter(), []
     rows = 0
@@ -63,6 +72,9 @@ def read_bars(path, limit, ordered=False):
                         add("invalid_identity", line)
                         continue
                     key = (venue, symbol, d)
+                    if expected_session is not None and d != expected_session:
+                        add("unexpected_session", line, key=key, expected=expected_session)
+                        continue
                     duplicate = key in seen
                     if duplicate:
                         add("duplicate_bar", line, key=key)
@@ -129,6 +141,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--reference", type=Path, help="compare a second normalized CSV")
+    parser.add_argument("--expected-session", type=parse_session, metavar="YYYY-MM-DD",
+                        help="require every bar in both inputs to have this date")
     parser.add_argument("--require-sorted", action="store_true",
                         help="require ascending dates within each venue and symbol")
     parser.add_argument("--max-examples", type=int, default=20,
@@ -137,11 +151,17 @@ def main(argv=None):
     if not 0 <= args.max_examples <= 1000:
         parser.error("--max-examples must be 0–1000")
     try:
-        candidate, summary = read_bars(args.candidate, args.max_examples, args.require_sorted)
+        candidate, summary = read_bars(
+            args.candidate, args.max_examples, args.require_sorted,
+            expected_session=args.expected_session,
+        )
         result = {"candidate": summary}
         valid = not summary["error_counts"]
         if args.reference:
-            reference, other = read_bars(args.reference, args.max_examples, args.require_sorted)
+            reference, other = read_bars(
+                args.reference, args.max_examples, args.require_sorted,
+                expected_session=args.expected_session,
+            )
             result["reference"] = other
             valid = valid and not other["error_counts"]
             result["reconciliation"] = (
