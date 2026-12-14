@@ -1,6 +1,6 @@
 # Change log
 
-## 0.1.0 (private review build)
+## 0.1.0
 
 - Validate daily OHLCV CSV structure, keys, price relationships, and volume.
 - Reconcile two valid inputs by exact key and decimal value.

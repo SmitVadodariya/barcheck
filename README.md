@@ -4,7 +4,7 @@ A local command-line tool to validate normalized daily OHLCV CSV files and compa
 
 ## Run
 
-Unzip, open the project folder, and use Python 3.10 or newer. On Windows, substitute **py -3** for **python3**.
+Clone or download the repository, open the project folder, and use Python 3.10 or newer. On Windows, substitute **py -3** for **python3**.
 
     python3 barcheck.py fixtures/reference.csv
     python3 barcheck.py fixtures/candidate.csv --reference fixtures/reference.csv
@@ -29,6 +29,6 @@ Use the same currency, price basis, adjustment convention, volume units, and ins
 
 JSON is written to stdout. Exit **0** means valid with no differences if a reference was supplied, **1** means data errors or discrepancies, and **2** means a usage or file error.
 
-## Status
+## License
 
-Private review build, version 0.1.0. No GitHub repository has been created or published. See RELEASE_CHECKLIST.md before choosing a public license or publishing.
+Barcheck v0.1.0 is available under the [MIT License](LICENSE). The example data is synthetic.
