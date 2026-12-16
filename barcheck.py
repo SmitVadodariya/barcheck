@@ -14,6 +14,7 @@ HEADER = ("date", "venue", "symbol", "open", "high", "low", "close", "volume")
 FIELDS = HEADER[3:]
 LIMIT_BYTES = 64 * 1024 * 1024
 LIMIT_ROWS = 250_000
+MAX_GLOBAL_IDENTIFIER = 256
 IDENT = re.compile(r"[A-Z0-9][A-Z0-9._:-]{0,63}", re.ASCII)
 # An ampersand must have an ASCII letter or digit on both sides.
 SYMBOL = re.compile(r"[A-Z0-9](?:[A-Z0-9._:-]|(?<=[A-Z0-9])&(?=[A-Z0-9])){0,63}", re.ASCII)
@@ -31,7 +32,19 @@ def parse_session(value):
     raise argparse.ArgumentTypeError("expected a real date in YYYY-MM-DD format")
 
 
-def read_bars(path, limit, ordered=False, *, expected_session=None):
+def printable_identifier(value):
+    # Keep intentional ASCII spaces within vendor keys (e.g. padded option roots).
+    # isprintable also rejects non-ASCII whitespace and invisible format marks.
+    return (1 <= len(value) <= MAX_GLOBAL_IDENTIFIER
+            and value.isprintable() and not value.startswith(" ") and not value.endswith(" "))
+
+
+def read_bars(path, limit, ordered=False, *, expected_session=None, identifier_mode="strict"):
+    if identifier_mode not in ("strict", "global"):
+        raise ValueError("identifier_mode must be strict or global")
+    venue_ok, symbol_ok = (printable_identifier, printable_identifier) if identifier_mode == "global" else (
+        IDENT.fullmatch, SYMBOL.fullmatch
+    )
     data, seen, latest = {}, set(), {}
     counts, examples = Counter(), []
     rows = 0
@@ -70,7 +83,7 @@ def read_bars(path, limit, ordered=False, *, expected_session=None):
                     except ValueError:
                         add("invalid_date", line)
                         continue
-                    if not IDENT.fullmatch(venue) or not SYMBOL.fullmatch(symbol):
+                    if not venue_ok(venue) or not symbol_ok(symbol):
                         add("invalid_identity", line)
                         continue
                     key = (venue, symbol, d)
@@ -145,6 +158,8 @@ def main(argv=None):
     parser.add_argument("--reference", type=Path, help="compare a second normalized CSV")
     parser.add_argument("--expected-session", type=parse_session, metavar="YYYY-MM-DD",
                         help="require every bar in both inputs to have this date")
+    parser.add_argument("--identifier-mode", choices=("strict", "global"), default="strict",
+                        help="global accepts exact printable venue and ticker labels without a catalog")
     parser.add_argument("--require-sorted", action="store_true",
                         help="require ascending dates within each venue and symbol")
     parser.add_argument("--max-examples", type=int, default=20,
@@ -155,14 +170,14 @@ def main(argv=None):
     try:
         candidate, summary = read_bars(
             args.candidate, args.max_examples, args.require_sorted,
-            expected_session=args.expected_session,
+            expected_session=args.expected_session, identifier_mode=args.identifier_mode,
         )
         result = {"candidate": summary}
         valid = not summary["error_counts"]
         if args.reference:
             reference, other = read_bars(
                 args.reference, args.max_examples, args.require_sorted,
-                expected_session=args.expected_session,
+                expected_session=args.expected_session, identifier_mode=args.identifier_mode,
             )
             result["reference"] = other
             valid = valid and not other["error_counts"]

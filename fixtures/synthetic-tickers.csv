@@ -1,0 +1,5 @@
+venue,symbol,name,as_of
+XDEMO-EQUITY,ALPHA,Alpha Example Equity,2026-01-05
+YDEMO-EQUITY,ALPHA,Alpha Alternate Listing Example,2026-01-05
+XDEMO-FUTURES,SYN1!,Example Continuous Commodity,2026-01-05
+XDEMO-CRYPTO,DEMO/USD,Fictional Digital Asset Pair,2026-01-05

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search a local dated ticker catalog or a clearly fictional demo without requiring a registry for validation.
+- Add an optional catalog-free global venue and ticker format with exact keys.
 - Accept symbols with an internal ampersand, such as NSE's `M&M`, without changing venue validation.
 - Add an optional expected-session check to catch stale or mixed-date daily imports before reconciliation.
 

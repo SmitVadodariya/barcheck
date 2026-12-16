@@ -1,3 +1,4 @@
+import csv
 import json
 import subprocess
 import sys
@@ -100,6 +101,71 @@ class BarcheckTests(unittest.TestCase):
             with self.subTest(venue=venue, symbol=symbol):
                 _, report = self.check_rows(f"2026-01-05,{venue},{symbol},10,11,9,10,1\n")
                 self.assertEqual(report["error_counts"], {"invalid_identity": 1})
+
+    def write_identifier_rows(self, path, pairs):
+        with path.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(barcheck.HEADER)
+            writer.writerows(("2026-01-05", venue, symbol, 10, 11, 9, 10, 1)
+                             for venue, symbol in pairs)
+        return path
+
+    def test_global_mode_compares_examples_from_multiple_venues_and_feeds(self):
+        pairs = [
+            ("NASDAQ", "AAPL"), ("NYSE", "BRK.B"), ("NSE", "M&M"),
+            ("CME", "ES1!"), ("OTC/FX", "EUR/USD"), ("Synthetic", "CL1!-CL2!"),
+            ("Binance Futures", "BTC/USDT:USDT"), ("Vendor X", "CBOT_MINI:MYM1!"),
+            ("Options", "SPY   261218C00600000"), ("海外銘柄", "試験-指数"),
+        ]
+        candidate = self.write_identifier_rows(self.file, pairs)
+        reference = self.write_identifier_rows(self.file.with_name("reference.csv"), reversed(pairs))
+        run = self.cli(candidate, "--reference", reference, "--identifier-mode", "global",
+                       "--expected-session", "2026-01-05", "--require-sorted")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout)["reconciliation"]["counts"], {"matched": len(pairs)})
+        strict = self.cli(candidate, "--reference", reference)
+        self.assertEqual(strict.returncode, 1, strict.stderr)
+        self.assertGreater(json.loads(strict.stdout)["candidate"]["error_counts"]["invalid_identity"], 0)
+
+    def test_global_labels_are_not_normalized_or_aliased(self):
+        pairs = [("Venue", "BTC/USD"), ("Venue", "BTCUSD"), ("Venue", "btc/usd"),
+                 ("Venue", "ÉQ"), ("Venue", "E\u0301Q"), ("venue", "BTC/USD")]
+        candidate = self.write_identifier_rows(self.file, pairs)
+        reference = self.write_identifier_rows(self.file.with_name("reference.csv"), pairs[:1])
+        run = self.cli(candidate, "--reference", reference, "--identifier-mode", "global")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        match = json.loads(run.stdout)["reconciliation"]
+        self.assertEqual(match["counts"], {"matched": 1, "extra_in_candidate": 5})
+        self.assertEqual({tuple(item["key"][:2]) for item in match["examples"]}, set(pairs[1:]))
+
+    def test_global_mode_rejects_invalid_labels_in_both_columns(self):
+        bad = ("", " ", " LEADING", "TRAILING ", "T\tAB", "LINE\nBREAK", "NB\u00a0SP", "ABC\x00",
+               "ABC\x1f", "ABC\u200d", "ABC\u202e", "字" * 257)
+        for swap in (False, True):
+            with self.subTest(venue=swap):
+                pairs = [(label, "VALID") if swap else ("VALID", label) for label in bad]
+                path = self.write_identifier_rows(self.file, pairs)
+                run = self.cli(path, "--identifier-mode", "global", "--max-examples", "0")
+                self.assertEqual(run.returncode, 1, run.stderr)
+                report = json.loads(run.stdout)["candidate"]
+                self.assertEqual(report["usable_unique_rows"], 0)
+                self.assertEqual(report["error_counts"], {"invalid_identity": len(bad)})
+                self.assertEqual(report["examples"], [])
+
+    def test_global_labels_preserve_limits_and_duplicate_checks(self):
+        maximum = ("場" * 256, "数" * 256)
+        self.write_identifier_rows(self.file, [maximum, maximum])
+        run = self.cli(self.file, "--reference", self.file, "--identifier-mode", "global")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["candidate"]["usable_unique_rows"], 1)
+        self.assertEqual(report["candidate"]["error_counts"], {"duplicate_bar": 1})
+        self.assertIsNone(report["reconciliation"])
+
+    def test_invalid_identifier_mode_is_a_usage_error(self):
+        run = self.cli(self.file, "--identifier-mode", "guess")
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("invalid choice", run.stderr)
 
     def test_bad_numbers_and_nonpositive_price(self):
         _, report = self.check_rows("2026-01-01,XTEST,A,0,10,0,10,1\n"
