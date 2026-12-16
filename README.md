@@ -1,6 +1,6 @@
 # Barcheck
 
-A local command-line tool to validate normalized daily OHLCV CSV files and compare two sources without floating-point rounding. Use it before importing a price file into a dashboard, database, or backtest. It has no network calls, dependencies, broker access, or trade functions.
+A local command-line tool to validate normalized daily OHLCV CSV files and compare two sources without floating-point rounding. Use it before importing a price file into a dashboard, database, or backtest. Validation and lookup run offline. Barcheck has no external dependencies, broker access, or trade functions.
 
 ## Run
 
@@ -47,13 +47,35 @@ the flag, Barcheck uses the original strict format.
 The demo is fictional. For actual ticker lookup, normalize a dated export from your exchange,
 broker, or vendor to UTF-8 CSV with the columns `venue,symbol,name,as_of`. Use the same
 YYYY-MM-DD snapshot date for every row and the exact venue and symbol that your price CSV uses.
-Catalogs are limited to 64 MiB and 250,000 entries. No catalog is downloaded or used by the validator.
+Catalogs are limited to 64 MiB and 250,000 entries. The bar validator never requires a catalog.
 
 Search is case-insensitive by ticker or name. `--exact` matches the symbol as written;
 `--venue` restricts to the venue as written. The JSON reports the catalog date and total
 matches, with at most 20 displayed by default (`--limit` accepts 1–200). Exit 0 means matches,
 1 means none in this file, and 2 means invalid arguments or catalog. A match is an entry in
 that snapshot, not proof that the listing is current or tradeable.
+
+## Search the bundled SEC catalog or refresh it
+
+    python3 find_tickers.py AAPL --bundled-sec --venue Nasdaq --exact
+
+The [bundled snapshot](catalog/README.md) contains real ticker/venue associations from the U.S.
+SEC, not current listing confirmations. It covers SEC records for Nasdaq, NYSE, OTC, CBOE,
+and TXSE in this snapshot. Use `--catalog` for your own NSE, BSE, MCX, crypto, or other
+market data. Exchange labels keep SEC spelling; use `--identifier-mode global` for labels
+such as `Nasdaq` in a bars CSV.
+
+To download a fresh copy of the SEC source into a separate local file, use a contact you are
+authorized to include in the request:
+
+    python3 sec_catalog.py --user-agent "Your Organization admin@example.com" --output sec-current.json.gz
+    python3 find_tickers.py AAPL --sec-snapshot sec-current.json.gz --venue Nasdaq --exact
+
+Refresh sends one HTTPS request to SEC.gov; lookup never sends queries to the SEC. The JSON
+reports when the file was downloaded, the source's HTTP Last-Modified timestamp, and whether
+that timestamp is more than seven days old. Those times indicate the age of the file, not
+whether an instrument is still trading. A failed, malformed, or older refresh leaves the
+previous lookup file intact.
 
 ## Input
 
