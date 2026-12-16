@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Accept symbols with an internal ampersand, such as NSE's `M&M`, without changing venue validation.
 - Add an optional expected-session check to catch stale or mixed-date daily imports before reconciliation.
 
 ## 0.1.0

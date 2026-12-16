@@ -74,6 +74,33 @@ class BarcheckTests(unittest.TestCase):
                                     "20260101,XTEST,A,10,10,10,10,1\n")
         self.assertEqual(report["error_counts"], {"invalid_date": 2, "invalid_identity": 1})
 
+    def test_ampersand_symbol_reconciles_without_colliding_with_plain_symbol(self):
+        row = "2026-01-05,XTEST,{},10,11,9,10,1\n"
+        self.check_rows(row.format("M&M") + row.format("MM"))
+        reference = self.file.with_name("other.csv")
+        reference.write_text(",".join(barcheck.HEADER) + "\n" + row.format("M&M"), encoding="utf-8")
+        run = self.cli(self.file, "--reference", reference, "--expected-session", "2026-01-05")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        match = json.loads(run.stdout)["reconciliation"]
+        self.assertEqual(match["counts"], {"matched": 1, "extra_in_candidate": 1})
+        self.assertEqual(match["examples"][0]["key"], ["XTEST", "MM", "2026-01-05"])
+
+    def test_ampersand_symbols_keep_existing_duplicate_and_length_checks(self):
+        row = "2026-01-05,XTEST,{},10,11,9,10,1\n"
+        longest = "A" * 62 + "&1"
+        bars, report = self.check_rows(row.format("M&MFIN") * 2 + row.format(longest))
+        self.assertEqual(report["error_counts"], {"duplicate_bar": 1})
+        self.assertEqual(report["examples"][0]["key"][1], "M&MFIN")
+        self.assertIn(("XTEST", longest, "2026-01-05"), bars)
+
+    def test_ampersand_is_only_allowed_between_symbol_letters_or_digits(self):
+        for venue, symbol in (("X&TEST", "MM"), ("XTEST", "&MM"), ("XTEST", "MM&"),
+                              ("XTEST", "M&&M"), ("XTEST", "M.&M"), ("XTEST", "M&-M"),
+                              ("XTEST", "A" * 63 + "&B")):
+            with self.subTest(venue=venue, symbol=symbol):
+                _, report = self.check_rows(f"2026-01-05,{venue},{symbol},10,11,9,10,1\n")
+                self.assertEqual(report["error_counts"], {"invalid_identity": 1})
+
     def test_bad_numbers_and_nonpositive_price(self):
         _, report = self.check_rows("2026-01-01,XTEST,A,0,10,0,10,1\n"
                                     "2026-01-02,XTEST,A,NaN,10,9,10,1\n"

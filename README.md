@@ -30,7 +30,7 @@ Supply a UTF-8 CSV (optional BOM) containing exactly these lowercase column name
     2026-01-05,XTEST,ALPHA,10.00,11.00,9.75,10.75,100
 
 - Date is a real YYYY-MM-DD trading-session label supplied by the file producer, not an inferred timestamp.
-- The unique key is venue + symbol + date. Use uppercase identifiers. Include a series or contract identifier in the symbol when needed to avoid collisions.
+- The unique key is venue + symbol + date. Use uppercase identifiers. Symbols can contain an ampersand between two letters or digits (for example, `M&M`); it is part of the key and is never stripped. Include a series or contract identifier in the symbol when needed to avoid collisions.
 - Prices are finite, positive decimal numbers, with at most 16 whole and 12 fractional digits. Open and close must lie inside low and high. Volume is a nonnegative integer of up to 18 digits. Zero volume is allowed; no missing bar is synthesized.
 - Add **--require-sorted** to check ascending dates *within* each venue and symbol. File row order does not affect reconciliation.
 - Inputs are capped at 64 MiB and 250,000 rows per file. Reports cap displayed examples with **--max-examples**, but retain complete error and reconciliation counts for in-limit files.

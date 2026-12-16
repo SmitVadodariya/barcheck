@@ -15,6 +15,8 @@ FIELDS = HEADER[3:]
 LIMIT_BYTES = 64 * 1024 * 1024
 LIMIT_ROWS = 250_000
 IDENT = re.compile(r"[A-Z0-9][A-Z0-9._:-]{0,63}", re.ASCII)
+# An ampersand must have an ASCII letter or digit on both sides.
+SYMBOL = re.compile(r"[A-Z0-9](?:[A-Z0-9._:-]|(?<=[A-Z0-9])&(?=[A-Z0-9])){0,63}", re.ASCII)
 PRICE = re.compile(r"[0-9]{1,16}(?:\.[0-9]{1,12})?", re.ASCII)
 LOTS = re.compile(r"[0-9]{1,18}", re.ASCII)
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
@@ -68,7 +70,7 @@ def read_bars(path, limit, ordered=False, *, expected_session=None):
                     except ValueError:
                         add("invalid_date", line)
                         continue
-                    if not IDENT.fullmatch(venue) or not IDENT.fullmatch(symbol):
+                    if not IDENT.fullmatch(venue) or not SYMBOL.fullmatch(symbol):
                         add("invalid_identity", line)
                         continue
                     key = (venue, symbol, d)
