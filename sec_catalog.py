@@ -125,7 +125,7 @@ def describe(snapshot, now=None):
         "fetched_at_utc": snapshot["fetched_at_utc"],
         "http_last_modified_utc": snapshot["http_last_modified_utc"],
         "source_sha256": snapshot["source_sha256"],
-        "source_age_days": max(0, int(age // 86_400)) if age >= 0 else None,
+        "source_age_days": int(age // 86_400) if age >= 0 else None,
         "recency": "clock_unverified" if age < 0 else "over_7_days_old" if age > 7 * 86_400 else "within_7_days",
         "catalog_rows": len(snapshot["rows"]), "excluded_no_venue": snapshot["excluded_no_venue"],
     }
