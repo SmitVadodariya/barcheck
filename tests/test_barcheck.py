@@ -139,7 +139,7 @@ class BarcheckTests(unittest.TestCase):
         self.assertEqual({tuple(item["key"][:2]) for item in match["examples"]}, set(pairs[1:]))
 
     def test_global_mode_rejects_invalid_labels_in_both_columns(self):
-        bad = ("", " ", " LEADING", "TRAILING ", "T\tAB", "LINE\nBREAK", "NB\u00a0SP", "ABC\x00",
+        bad = ("", " ", " LEADING", "TRAILING ", "T\tAB", "LINE\nBREAK", "NB\u00a0SP",
                "ABC\x1f", "ABC\u200d", "ABC\u202e", "字" * 257)
         for swap in (False, True):
             with self.subTest(venue=swap):
@@ -150,6 +150,23 @@ class BarcheckTests(unittest.TestCase):
                 report = json.loads(run.stdout)["candidate"]
                 self.assertEqual(report["usable_unique_rows"], 0)
                 self.assertEqual(report["error_counts"], {"invalid_identity": len(bad)})
+                self.assertEqual(report["examples"], [])
+
+    def test_global_mode_rejects_nul_in_both_columns(self):
+        # Python 3.10's CSV writer cannot emit NUL. Its reader rejects the
+        # whole record, while newer readers pass the label to Barcheck.
+        code = "invalid_csv_or_encoding" if sys.version_info < (3, 11) else "invalid_identity"
+        for venue, symbol in (("ABC\x00", "VALID"), ("VALID", "ABC\x00")):
+            with self.subTest(venue=venue, symbol=symbol):
+                self.file.write_text(
+                    ",".join(barcheck.HEADER) + f"\n2026-01-05,{venue},{symbol},10,11,9,10,1\n",
+                    encoding="utf-8",
+                )
+                run = self.cli(self.file, "--identifier-mode", "global", "--max-examples", "0")
+                self.assertEqual(run.returncode, 1, run.stderr)
+                report = json.loads(run.stdout)["candidate"]
+                self.assertEqual(report["usable_unique_rows"], 0)
+                self.assertEqual(report["error_counts"], {code: 1})
                 self.assertEqual(report["examples"], [])
 
     def test_global_labels_preserve_limits_and_duplicate_checks(self):
