@@ -1,0 +1,32 @@
+name: Source pilot verification
+on:
+  push:
+    branches: [ci/tanstack-source-barcheck]
+    paths:
+      - '.source/workflows/barcheck.ts'
+      - '.github/workflows/source-pilot-verification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise the Source image without a network
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/repo:ro" -w /repo docker.io/library/python@sha256:13fd93ea124518ab0c504b2eabd13e11d22706a958c82c0091b0399f22c2f82f python3 -m unittest discover -s tests -v
+      - name: Validate with the official Source CLI without logging in
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/source-home"
+          mkdir -p "$HOME"
+          node --version
+          curl -fsSL --proto '=https' --proto-redir '=https' https://source.tanstack.com/install -o "$RUNNER_TEMP/install-src"
+          sh "$RUNNER_TEMP/install-src" </dev/null
+          "$HOME/.source/bin/src" ci plan --json
