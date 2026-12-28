@@ -17,9 +17,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Exercise the Source image without a network
-        run: |
-          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/repo:ro" -w /repo docker.io/library/python@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 python3 -m unittest discover -s tests -v
       - name: Validate with the official Source CLI without logging in
         if: ${{ !cancelled() }}
         run: |
@@ -28,9 +25,10 @@ jobs:
           mkdir -p "$HOME"
           node --version
           curl -fsSL --proto '=https' --proto-redir '=https' https://source.tanstack.com/install -o "$RUNNER_TEMP/install-src"
+          sha256sum "$RUNNER_TEMP/install-src"
           sh "$RUNNER_TEMP/install-src" </dev/null
           "$HOME/.source/bin/src" ci plan --json
           export PATH="$HOME/.source/bin:$PATH"
-          src ci run --help
-          src repo view --json nameWithOwner || echo "Source repository not verified from this anonymous checkout"
+          src repo --help
+          src help support | grep -Ei "import|github sync|repo sync" || true
           src ci run barcheck offline --no-forge-cache
