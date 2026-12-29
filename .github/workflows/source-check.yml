@@ -38,10 +38,11 @@ jobs:
           export HOME="$RUNNER_TEMP/source-home"
           mkdir -p "$HOME"
           installer="$RUNNER_TEMP/install-src"
+          # Only execute the reviewed download and signature-check block. Skip profile and hook setup.
           curl -fsSL --proto '=https' --proto-redir '=https' --max-time 30 --retry 2 \
-            https://source.tanstack.com/install -o "$installer"
-          echo "2d76acb04adb27fd3ec8741d3efebc8056e6a0f1f593bf4cfb247b378887d5e6  $installer" | sha256sum --check -
-          sh "$installer" </dev/null
+            https://source.tanstack.com/install | sed -n '/^  bin_dir=/,/^  chmod +x /p' > "$installer"
+          echo "91e51a0c31f22190048189e473bad7d342b28acf7ff769ddafd7c591853ed136  $installer" | sha256sum --check -
+          sh -eu "$installer" </dev/null
           export PATH="$HOME/.source/bin:$PATH"
           src ci plan --json
           src ci run barcheck offline --no-forge-cache
